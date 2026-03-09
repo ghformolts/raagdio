@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1c2d64"/>
+      <stop offset="100%" stop-color="#070a14"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#g)"/>
+  <text x="80" y="260" fill="#ffffff" font-size="86" font-family="Inter, Arial, sans-serif" font-weight="700">Raagdio</text>
+  <text x="80" y="340" fill="#cfd4ff" font-size="40" font-family="Inter, Arial, sans-serif">Global Classical Radio • 6 Genres</text>
+</svg>
