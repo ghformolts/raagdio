@@ -42,9 +42,14 @@ const STATIONS = [
 ]
 
 const STORAGE_KEY = 'raagdio-player-state-v1'
+const MAX_PLAY_RETRIES = 2
 
 function App() {
   const audioRef = useRef(null)
+  const retryTimerRef = useRef(null)
+  const retryCountRef = useRef(0)
+  const playTokenRef = useRef(0)
+
   const [stationId, setStationId] = useState(STATIONS[0].id)
   const [isPlaying, setIsPlaying] = useState(false)
   const [volume, setVolume] = useState(0.8)
@@ -55,6 +60,57 @@ function App() {
     () => STATIONS.find((s) => s.id === stationId) ?? STATIONS[0],
     [stationId],
   )
+
+  const clearRetryTimer = () => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+    }
+  }
+
+  const attemptPlay = (label = 'Connecting...') => {
+    const audio = audioRef.current
+    if (!audio) return
+
+    const token = ++playTokenRef.current
+    setStatus(label)
+
+    audio
+      .play()
+      .then(() => {
+        if (playTokenRef.current === token) {
+          retryCountRef.current = 0
+          setStatus('Playing')
+        }
+      })
+      .catch(() => {
+        if (playTokenRef.current === token) {
+          setStatus('Tap play to start audio')
+          setIsPlaying(false)
+        }
+      })
+  }
+
+  const scheduleRetry = (reason) => {
+    if (!isPlaying) return
+
+    if (retryCountRef.current >= MAX_PLAY_RETRIES) {
+      setStatus('Stream is unstable. Try another station.')
+      return
+    }
+
+    retryCountRef.current += 1
+    const waitMs = 600 * 2 ** (retryCountRef.current - 1)
+    setStatus(`${reason} Retrying... (${retryCountRef.current}/${MAX_PLAY_RETRIES})`)
+
+    clearRetryTimer()
+    retryTimerRef.current = setTimeout(() => {
+      const audio = audioRef.current
+      if (!audio || !isPlaying) return
+      audio.load()
+      attemptPlay('Reconnecting...')
+    }, waitMs)
+  }
 
   useEffect(() => {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -86,22 +142,52 @@ function App() {
   }, [volume, isMuted])
 
   useEffect(() => {
+    const origins = [...new Set(STATIONS.map((s) => new URL(s.streamUrl).origin))]
+    const links = origins.map((origin) => {
+      const link = document.createElement('link')
+      link.rel = 'preconnect'
+      link.href = origin
+      link.crossOrigin = 'anonymous'
+      document.head.appendChild(link)
+      return link
+    })
+
+    return () => {
+      links.forEach((link) => link.remove())
+    }
+  }, [])
+
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+
+    clearRetryTimer()
+    retryCountRef.current = 0
+    audio.src = activeStation.streamUrl
+    audio.load()
+
+    if (isPlaying) {
+      attemptPlay('Switching station...')
+    } else {
+      setStatus('Ready')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStation])
+
+  useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
 
     if (isPlaying) {
-      audio
-        .play()
-        .then(() => setStatus('Playing'))
-        .catch(() => {
-          setStatus('Tap play to start audio')
-          setIsPlaying(false)
-        })
+      attemptPlay('Connecting...')
     } else {
+      clearRetryTimer()
       audio.pause()
       setStatus('Paused')
     }
-  }, [isPlaying, stationId])
+
+    return () => clearRetryTimer()
+  }, [isPlaying])
 
   return (
     <div className="app-shell">
@@ -156,11 +242,13 @@ function App() {
 
         <audio
           ref={audioRef}
-          src={activeStation.streamUrl}
-          preload="none"
-          onPlaying={() => setStatus('Playing')}
-          onWaiting={() => setStatus('Buffering...')}
-          onError={() => setStatus('Stream unavailable right now. Try another station.')}
+          preload="metadata"
+          onCanPlay={() => {
+            if (isPlaying) setStatus('Playing')
+          }}
+          onWaiting={() => scheduleRetry('Buffering...')}
+          onStalled={() => scheduleRetry('Network stalled.')}
+          onError={() => scheduleRetry('Stream unavailable.')}
         />
       </main>
     </div>

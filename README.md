@@ -16,7 +16,12 @@ A polished, mobile-first web radio player inspired by the calm listening spirit 
   - Volume slider
   - Mute / Unmute
   - Station switcher
-  - Playback status text (ready / buffering / unavailable)
+  - Playback status text (ready / connecting / buffering / retrying / unavailable)
+- Startup + buffering optimizations
+  - `preconnect` to all station origins to reduce handshake latency
+  - `preload="metadata"` + explicit `audio.load()` for faster first-byte fetch
+  - Station-switch fast path (`Switching station...`) with immediate source swap + reconnect
+  - Lightweight retry/backoff on `waiting` / `stalled` / `error` events
 - Local persistence with `localStorage`
   - Last selected station
   - Volume level
